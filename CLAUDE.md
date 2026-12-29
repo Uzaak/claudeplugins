@@ -13,7 +13,7 @@ When working on anything in this project, **only touch files within this project
 - `plugins/uzaak/` — user's own plugin (skills, agents, assets, references)
 - `plugins/bmad_v1/` — bmad_v1 plugin (skills, agents, assets, references)
 - `plugins/azif/` — personal knowledge kept in `~/.data` at runtime:
-  - `/architecture` (entry point) routes to `architecture-create` or `architecture-update`; one document per repo in `~/.data/architecture/`
+  - `/architecture` (entry point) routes to `architecture-create`, `architecture-update` and `architecture-api`; one document per repo in `~/.data/architecture/`, plus optional per-resource API detail files in a directory of the same name
   - `/todo` maintains the to-do list in `~/.data/TODO.md`, one task per line
 - `plugin.sh` — plugin installation/management script
 - `docs/superpowers/specs/` and `docs/superpowers/plans/` — design specs and implementation plans (e.g. remote-me v2 transport designs)

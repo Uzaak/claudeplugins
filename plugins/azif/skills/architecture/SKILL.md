@@ -1,19 +1,22 @@
 ---
 name: architecture
-description: "Use when the user runs /architecture, or asks to create, refresh or update the architecture document kept for a repo in ~/.data/architecture."
-argument-hint: "[repo-path] [--branch <name>] [--infra]"
+description: "Use when the user runs /architecture, or asks to create, refresh or update the architecture document kept for a repo in ~/.data/architecture, to detail its API endpoints or consumers, or to find which repos use an endpoint or event."
+argument-hint: "[repo-path] [--branch <name>] [--infra] [--api <resource>|all]"
 ---
 
 # Architecture
 
-Keep one living document per repo in `~/.data/architecture`, describing the repo as it is at one commit. This skill finds the document and its state, hands off to the creator or updater, then checks the result.
+Keep one living document per repo in `~/.data/architecture`, describing the repo as it is at one commit. API contracts and flows go in optional detail files, in a directory named after the document. This skill finds the document and its state, hands off, then checks the result.
 
-## Rules — bind this skill, the creator and the updater
+For a question about who uses an endpoint or event, invoke `azif:architecture-api` and skip the steps below.
+
+## Rules — bind this skill and the three it hands off to
 
 - **Environment:** `git` and a POSIX shell. `aws`, `kubectl`, `argocd`, `gh` and Datadog tools are optional.
 - **Target commit:** describe `sha` from Step 1, the tip of the default branch. Use another branch only when the user names one in this invocation. The checkout may be on other work, so read files at `sha`, not from the working tree.
 - **Present state only:** every sentence is true at `sha` and reads as if the repo had always been this way. When something is gone, delete its text.
-- **Repo stays untouched:** beyond the fetch in Step 1, write only the document and temporary files.
+- **Repo stays untouched:** beyond the fetch in Step 1, write only the document, its detail files and temporary files.
+- **Detail files:** once a repo has any, every run brings them up to date and writes details for each new endpoint or consumer, creating files as needed. In a repo without any, only `--api` starts them. In the index, `Details` is `yes`, `none`, or `pending` for a new entry still to be written.
 - **Evidence:** state what you read in code, config or live infrastructure. List what you could not confirm under `Unverified`.
 - **Live infrastructure:** use only tools that are present and signed in, without logging in or switching account or context. First confirm that `aws sts get-caller-identity` or `kubectl config current-context` matches the environment the repo names. Make read-only calls, for this application's own resources.
 - **Secrets:** record names of variables and secrets, never values. Task definitions, function configurations, manifests and ConfigMaps can hold values, so select fields that print names only, for example `--query 'Configuration.Environment.Variables && keys(Configuration.Environment.Variables)'`.
@@ -62,11 +65,16 @@ elif [ "$(field repo)" != "$id" ]; then state=MISMATCH
 elif [ "$old" = "$sha" ]; then state=CURRENT
 elif [ -n "$old" ] && g cat-file -e "$old^{commit}" 2>/dev/null; then state=UPDATE
 else state=CREATE; fi
-printf '%s\n' "state=$state" "root=$root" "id=$id" "branch=$branch" "sha=$sha" "old=$old" "doc=$doc" "infra_checked=$(field infra_checked)"
+details="${doc%.md}"; behind=''
+if [ -d "$details" ] && [ -n "$sha" ]; then
+  behind=$(find "$details" -name '*.md' | sort | while IFS= read -r f; do grep -qx "commit: $sha" "$f" || basename "$f" .md; done | tr '\n' ' ')
+  if [ "$state" = CURRENT ] && { [ -n "$behind" ] || grep -qE '\| *pending *\| *$' "$doc"; }; then state=UPDATE; fi
+fi
+printf '%s\n' "state=$state" "root=$root" "id=$id" "branch=$branch" "sha=$sha" "old=$old" "doc=$doc" "infra_checked=$(field infra_checked)" "details=$(find "$details" -name '*.md' 2>/dev/null | wc -l | tr -d ' ')" "details_behind=$behind"
 [ -z "$sha" ] || echo "unpushed=$(g rev-list --count "$sha..refs/heads/$branch" 2>/dev/null || echo 0)"
 ```
 
-If it prints `was_local`, the repo has gained a remote. When `doc` does not exist, move the `was_local` file to `doc`, set its `repo:` line to `id`, and run Step 1 again.
+If it prints `was_local`, the repo has gained a remote. When `doc` does not exist, move the `was_local` file to `doc` and its detail directory, if any, to match, set its `repo:` line to `id`, and run Step 1 again.
 
 ## Step 2 — Hand off
 
@@ -74,9 +82,11 @@ If it prints `was_local`, the repo has gained a remote. When `doc` does not exis
 |---|---|
 | `CREATE` | Invoke `azif:architecture-create` |
 | `UPDATE` | Invoke `azif:architecture-update` |
-| `CURRENT` | With `--infra`, invoke `azif:architecture-update`. Otherwise report "up to date at `sha`" and stop: read nothing else |
+| `CURRENT` | With `--infra`, invoke `azif:architecture-update`. With neither `--infra` nor `--api`, report "up to date at `sha`" and stop: read nothing else |
 | `MISMATCH` | Another local repo owns this filename. Ask whether the repo moved (then set `repo:` to `id` and rerun) or is a different one |
 | `NOT_A_REPO`, `NO_COMMIT` | Report it, with the path or branch tried, and stop |
+
+Then, with the main document at `sha`, invoke `azif:architecture-api` if `--api` was given or `details` is above 0.
 
 ## Step 3 — Check
 
@@ -84,7 +94,7 @@ Executable. Fill in the four values from Step 1:
 
 ```sh
 root='' sha='' branch='' doc=''
-sed -n '1,7p' "$doc"
+sed -n '1,8p' "$doc"
 grep -qx "commit: $sha" "$doc" && grep -qx "branch: $branch" "$doc" || echo "BAD HEADER"
 grep -oE '`[^` ]+/[^` ]+`' "$doc" | tr -d '`' | grep -vE '^(/|~|\$|https?:)' | sort -u | while read -r p; do
   git -C "$root" cat-file -e "$sha:${p%/}" 2>/dev/null || echo "not a repo path: $p"
@@ -96,4 +106,4 @@ Fix a bad header, every listed path that was meant as a repo path (image and pac
 
 ## Step 4 — Report
 
-In a few lines: the document's path, created or updated, branch and short commit, which sections changed, whether infrastructure was checked, and what is unverified. Mention any `warning`, and `unpushed` when it is above 0, since those commits are not covered.
+In a few lines: the document's path, created or updated, branch and short commit, which sections changed, which detail entries changed, which resources have no details, whether infrastructure was checked, and what is unverified. Mention any `warning`, and `unpushed` when it is above 0, since those commits are not covered.

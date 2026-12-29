@@ -12,7 +12,7 @@ Bring the document from `old` to `sha` by reading what changed, not the whole re
 
 - The diff decides what is true. Commit messages only explain why: a change can be made and reverted within the range.
 - Edit the affected passages in place and leave the rest as it is.
-- For state `CURRENT`, go straight to Step 4.
+- For state `CURRENT`, go straight to Step 4. If `old` equals `sha` otherwise, only details are behind or pending: return to `azif:architecture`.
 - Change `commit:` last, so an interrupted run is simply repeated.
 - Keep to the document's section set: System context, Components, Key flows, Interfaces, Data, Configuration, Deployment and runtime, Observability, Development, Conventions and pitfalls, Unverified. Add a missing one only when there is something to put in it.
 - Recheck live infrastructure only when the user passed `--infra`, or the diff touches deployment manifests, infrastructure code, or the external services the application uses.
@@ -23,12 +23,19 @@ Bring the document from `old` to `sha` by reading what changed, not the whole re
 Read `doc`, then run this. Executable:
 
 ```sh
-root='' old='' sha=''
+root='' old='' sha='' doc=''
 cd "$root"
 git log --no-merges --format='%h %s' "$old..$sha" | head -100
 git diff --shortstat "$old" "$sha"
 echo "files: $(git diff --name-only "$old" "$sha" | wc -l) changed of $(git ls-tree -r --name-only "$sha" | wc -l)"
 git diff -M --name-status "$old" "$sha" | head -300
+pattern=$(sed -n 's/^entry_pattern: //p' "$doc" | head -1)
+if [ -n "$pattern" ]; then
+  t=$(mktemp -d)
+  git grep -hE -e "$pattern" "$old" | sed 's/^[[:space:]]*//' | sort > "$t/old"
+  git grep -hE -e "$pattern" "$sha" | sed 's/^[[:space:]]*//' | sort > "$t/new"
+  echo "registrations: $(wc -l < "$t/new"), changes:"; diff "$t/old" "$t/new" | grep '^[<>]'; rm -rf "$t"
+fi
 ```
 
 If more than half the files changed, or the main structure was replaced, invoke `azif:architecture-create` instead: a rebuild is cheaper and more accurate.
@@ -51,7 +58,8 @@ git diff -M "$old" "$sha" -- . ':(exclude,glob)**/*.lock' ':(exclude,glob)**/pac
 1. For each change, ask whether it makes a sentence false or leaves out something a new developer needs. Most bug fixes do neither.
 2. Search the document for every deleted or renamed file, symbol, variable, endpoint and dependency, and correct or delete each mention, diagrams included.
 3. Add new facts where they belong in the existing sections.
-4. Remove `Unverified` entries that the diff settles.
+4. Bring the `Interfaces` index in line with every registration change from Step 1. Under `Details`, give a new entry `pending` when Step 1 of `azif:architecture` printed `details` above 0, otherwise `none`. An endpoint whose method or path changed is a new entry, and the old one is deleted. If the repo has endpoints or consumers but no `entry_pattern`, add both as described in `azif:architecture-create`. If the diff registers entries in a way the pattern misses, widen the pattern.
+5. Remove `Unverified` entries that the diff settles.
 
 Example: Redis is swapped for Memcached.
 

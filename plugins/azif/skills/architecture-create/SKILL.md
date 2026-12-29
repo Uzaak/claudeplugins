@@ -24,6 +24,7 @@ repo: <id>
 branch: <branch>
 commit: <full sha>
 infra_checked: <YYYY-MM-DD, or never>
+entry_pattern: <extended regex; only when there are endpoints or consumers>
 ---
 
 # <Name>
@@ -40,7 +41,11 @@ infra_checked: <YYYY-MM-DD, or never>
 <The 3-6 paths that explain the system, step by step through named symbols.>
 
 ## Interfaces
-<Endpoints, events, jobs, commands: purpose, handler, auth.>
+<Index of every endpoint and consumer, one row each, then jobs and commands.>
+
+| Resource | Entry | Purpose | Handler | Details |
+|---|---|---|---|---|
+| orders | `POST /orders` | <a few words> | `OrderController.create` | none |
 
 ## Data
 <Stores, main entities and relations, caches with TTLs, migrations.>
@@ -64,7 +69,11 @@ infra_checked: <YYYY-MM-DD, or never>
 <What could not be confirmed, and what would confirm it.>
 ```
 
-Density matters, because future sessions pay to read this. Explain how parts fit and point to the file for detail. Prefer tables for lists. Aim for under 400 lines.
+Density matters, because future sessions pay to read this. Explain how parts fit and point to the file for detail. Prefer tables for lists. Aim for under 400 lines, not counting the index.
+
+**Index rows:** `Resource` is a short lowercase name, usually the first path segment after any version prefix, or the consumer's domain. Write entries as `METHOD /path/{param}` with the full prefix, `CONSUME <topic>` or `RPC Service.Method`. Contracts and field meanings belong in detail files, which `azif:architecture-api` writes. `Details` is `none`, unless detail files already exist: then use `yes` for entries that have a heading there, and `pending` for entries missing from the index of the document being replaced, if there was one.
+
+**`entry_pattern`:** the regex that finds route, route-prefix and consumer registrations in this repo, for example `router\.(get|post|put|patch|delete|use)\(|\.subscribe\(`. Updates use it to notice new and removed entries. Run it with `git grep -E` at `sha`, and account for every match in the index. List registrations it cannot see, such as dynamic ones, under `Unverified`.
 
 ## Step 1 — Snapshot
 
