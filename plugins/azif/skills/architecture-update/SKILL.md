@@ -1,0 +1,67 @@
+---
+name: architecture-update
+description: "Use when azif:architecture has resolved a repo to state UPDATE, or to CURRENT with --infra, meaning its architecture document exists and needs refreshing."
+user-invocable: false
+---
+
+# Architecture: Update
+
+Bring the document from `old` to `sha` by reading what changed, not the whole repo.
+
+**Precondition:** `azif:architecture` Step 1 ran in this conversation. If not, invoke that skill instead. Its Rules apply here, including those for infrastructure and secrets, and its Step 3 follows this skill.
+
+- The diff decides what is true. Commit messages only explain why: a change can be made and reverted within the range.
+- Edit the affected passages in place and leave the rest as it is.
+- For state `CURRENT`, go straight to Step 4.
+- Change `commit:` last, so an interrupted run is simply repeated.
+- Keep to the document's section set: System context, Components, Key flows, Interfaces, Data, Configuration, Deployment and runtime, Observability, Development, Conventions and pitfalls, Unverified. Add a missing one only when there is something to put in it.
+- Recheck live infrastructure only when the user passed `--infra`, or the diff touches deployment manifests, infrastructure code, or the external services the application uses.
+- Set `infra_checked` to today only if a live source answered and you covered Deployment and runtime, Observability and System context. Otherwise leave it.
+
+## Step 1 — Size the change
+
+Read `doc`, then run this. Executable:
+
+```sh
+root='' old='' sha=''
+cd "$root"
+git log --no-merges --format='%h %s' "$old..$sha" | head -100
+git diff --shortstat "$old" "$sha"
+echo "files: $(git diff --name-only "$old" "$sha" | wc -l) changed of $(git ls-tree -r --name-only "$sha" | wc -l)"
+git diff -M --name-status "$old" "$sha" | head -300
+```
+
+If more than half the files changed, or the main structure was replaced, invoke `azif:architecture-create` instead: a rebuild is cheaper and more accurate.
+
+## Step 2 — Read the diff
+
+Command example, run in `root` with `old` and `sha` filled in. Add the repo's own generated and vendored paths to the exclusions:
+
+```sh
+git diff -M "$old" "$sha" -- . ':(exclude,glob)**/*.lock' ':(exclude,glob)**/package-lock.json' ':(exclude,glob)**/pnpm-lock.yaml' ':(exclude,glob)**/go.sum' ':(exclude,glob)**/vendor/**' ':(exclude,glob)**/*.min.*' ':(exclude,glob)**/*.snap'
+```
+
+- Up to about 3,000 lines: read all of it.
+- Above that: read by directory, starting with entry points, interfaces, models, configuration and deployment. Use `--stat` for tests and repetitive edits.
+- A diff shows that code changed, not that it runs. Before documenting new behavior, use `git grep` at `sha` to confirm something reaches it: a caller, a route, a build step.
+- When a hunk is unclear alone, read the file with `git show "$sha:<path>"`, or search with `git grep <text> "$sha"`.
+
+## Step 3 — Edit the document
+
+1. For each change, ask whether it makes a sentence false or leaves out something a new developer needs. Most bug fixes do neither.
+2. Search the document for every deleted or renamed file, symbol, variable, endpoint and dependency, and correct or delete each mention, diagrams included.
+3. Add new facts where they belong in the existing sections.
+4. Remove `Unverified` entries that the diff settles.
+
+Example: Redis is swapped for Memcached.
+
+- Right: "Sessions are cached in Memcached (`src/cache.ts`, TTL 15 min)."
+- Wrong: "Sessions are now cached in Memcached, which replaced Redis."
+
+## Step 4 — Recheck infrastructure, if it applies
+
+With `--infra`, cover all of Deployment and runtime, Observability and System context. Otherwise check just the resources the diff touches.
+
+## Step 5 — Stamp
+
+Set `branch:` and `commit:` to the new values. When the diff changes nothing the document says, this is the whole edit. Return to `azif:architecture` Step 3.

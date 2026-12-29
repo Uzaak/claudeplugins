@@ -40,6 +40,11 @@
       "name": "rote-management",
       "description": "rote-management — skills for managing rote adapters: creating new adapters from OpenAPI specs, generating subagents, and configuring auth",
       "source": "./plugins/rote-management"
+    },
+    {
+      "name": "azif",
+      "description": "Personal knowledge kept in ~/.data — living architecture documents, one per repo, and a to-do list",
+      "source": "./plugins/azif"
     }
   ]
 }
