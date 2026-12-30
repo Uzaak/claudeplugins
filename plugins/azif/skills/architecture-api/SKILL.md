@@ -83,8 +83,8 @@ while IFS= read -r f; do
   if [ -z "$old" ] || ! git -C "$root" cat-file -e "$old^{commit}" 2>/dev/null; then echo "RECHECK ALL"; continue; fi
   git -C "$root" diff --no-renames --name-only "$old" "$sha" > "$t/changed"; cat "$t/changed" >> "$t/all"
   awk -v list="$t/changed" 'BEGIN{while((getline l < list)>0)c[l]=1}
-    /^## /{e=substr($0,4)}
-    /^sources: /{s=substr($0,10); n=split(s,a,/ *, */); for(i=1;i<=n;i++) if(a[i] in c) print "touched: " e " <- " a[i]}' "$f"
+    /^## /{e=substr($(0),4)}
+    /^sources: /{s=substr($(0),10); n=split(s,a,/ *, */); for(i=1;i<=n;i++) if(a[i] in c) print "touched: " e " <- " a[i]}' "$f"
 done < "$t/files"
 sort -u "$t/all" | grep -vxFf "$t/claimed" | grep -vE '\.(md|lock|snap)$|(^|/)(vendor|node_modules|tests?|__tests__)/|lock\.(json|yaml)$|go\.sum$|_test\.|\.(test|spec)\.' | sed 's/^/unclaimed: /'
 rm -rf "$t"
@@ -109,12 +109,12 @@ d="${doc%.md}"
 grep -E '\| *pending *\| *$' "$doc"
 find "$d" -name '*.md' | sort | while IFS= read -r f; do n=$(basename "$f" .md)
   grep -qx "commit: $sha" "$f" || echo "STALE DETAILS: $n"
-  awk -v n="$n" 'function chk(){if(e!=""&&!ok)print "no sources: " n ": " e} /^##+ /{chk(); e=""; ok=0} /^## /{e=substr($0,4)} /^sources: /{ok=1} END{chk()}' "$f"
+  awk -v n="$n" 'function chk(){if(e!=""&&!ok)print "no sources: " n ": " e} /^##+ /{chk(); e=""; ok=0} /^## /{e=substr($(0),4)} /^sources: /{ok=1} END{chk()}' "$f"
   sed -n 's/^sources: //p' "$f" | tr ',' '\n' | sed 's/^ *//; s/ *$//' | sort -u | while IFS= read -r p; do git -C "$root" cat-file -e "$sha:$p" 2>/dev/null || echo "missing source: $n: $p"; done
   grep -niE 'previously|formerly|no longer|used to be|was (replaced|removed|renamed)|now uses' "$f"
   [ "$n" = _shared ] || sed -n 's/^## //p' "$f" | while IFS= read -r e; do grep -E "^\| *$n *\|" "$doc" | grep -qF "\`$e\`" || echo "not in index: $n: $e"; done
 done
-awk -F' *[|] *' '$6=="yes"{gsub(/`/,"",$3); print $2 "\t" $3}' "$doc" | while IFS="$(printf '\t')" read -r n e; do
+awk -F' *[|] *' '$(6)=="yes"{gsub(/`/,"",$(3)); print $(2) "\t" $(3)}' "$doc" | while IFS="$(printf '\t')" read -r n e; do
   grep -qxF "## $e" "$d/$n.md" 2>/dev/null || echo "no details for: $n: $e"; done
 ```
 
@@ -127,7 +127,7 @@ Search all documents. Executable, with the entry or topic filled in:
 ```sh
 q='POST /charges'; cd "$HOME/.data/architecture" || exit 0
 grep -rnF --include='*.md' -- "$q" .
-echo "entries without details, per resource:"; grep -rE --include='*.md' '\| *(none|pending) *\| *$' . | awk -F'|' '{split($1,p,":"); print p[1] $2}' | sort | uniq -c
+echo "entries without details, per resource:"; grep -rE --include='*.md' '\| *(none|pending) *\| *$' . | awk -F'|' '{split($(1),p,":"); print p[1] $(2)}' | sort | uniq -c
 ```
 
 Answer with the matches, then name the repos and resources without details, and say that repos with no document were not searched. No match there does not mean no use.

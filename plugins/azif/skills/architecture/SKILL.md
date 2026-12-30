@@ -42,7 +42,7 @@ case "$url" in
   *) id=$(printf '%s\n' "$url" | sed -E 's#^[a-z+]+://##; s#^[^/]*@##; s#^([^/:]+):([0-9]+/)?#\1/#; s#/+$##; s#\.git$##' | tr '[:upper:]' '[:lower:]')
      doc="$dir/$(printf '%s' "${id#*/}" | sed 's#/#__#g').md" ;;
 esac
-field() { sed -n "s/^$1: //p" "$doc" 2>/dev/null | head -1; }
+field() { for k in "$@"; do sed -n "s/^${k}: //p" "$doc" 2>/dev/null | head -1; done; }
 # Same owner/repo on another host: qualify the filename with the host
 case "$id" in local:*) ;; *)
   if [ -f "$doc" ] && [ "$(field repo)" != "$id" ]; then doc="$dir/$(printf '%s' "$id" | sed 's#/#__#g').md"; fi
@@ -50,7 +50,7 @@ case "$id" in local:*) ;; *)
 esac
 branch=$want; sha=''
 if [ -n "$remote" ]; then
-  [ -n "$branch" ] || branch=$(g ls-remote --symref "$remote" HEAD 2>/dev/null | awk '/^ref:/{sub("refs/heads/","",$2); print $2; exit}')
+  [ -n "$branch" ] || branch=$(g ls-remote --symref "$remote" HEAD 2>/dev/null | sed -n 's#^ref: refs/heads/\([^[:space:]]*\).*#\1#p' | head -1)
   [ -n "$branch" ] || branch=$(g symbolic-ref --short "refs/remotes/$remote/HEAD" 2>/dev/null | sed "s#^$remote/##")
   if [ -n "$branch" ] && g fetch -q --no-tags "$remote" "$branch" 2>/dev/null; then sha=$(g rev-parse FETCH_HEAD)
   else echo "warning=fetch failed, using local refs"; fi

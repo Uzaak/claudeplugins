@@ -26,3 +26,4 @@ Skills live in `plugins/<plugin-name>/skills/` as `.md` files. When asked to cre
 2. Follow the skill format established by existing files in the same directory.
 3. Do not create files outside this project folder.
 4. Use the `superpowers:writing-skills` skill when creating or editing skill files.
+5. Never write a dollar sign followed by a digit in a `SKILL.md`, code blocks included: Claude Code replaces it with the skill's arguments. In awk write `$(1)`; in shell functions loop over `"$@"`.
