@@ -12,6 +12,7 @@ Study the repo at `sha` and write its document from scratch, for a developer who
 
 - Look at live infrastructure only when the repo has deployment evidence (manifests, Terraform, Helm, ArgoCD apps, cloud identifiers) or the user passed `--infra`.
 - Set `infra_checked` to today only if at least one live source answered, otherwise to `never`.
+- Build the document in `<doc>.draft`, one section at a time. It becomes `doc` only when complete, so an existing document stays usable until then.
 - Whatever you only skimmed or could not reach goes under `Unverified`.
 
 ## Document format
@@ -71,13 +72,17 @@ entry_pattern: <extended regex; only when there are endpoints or consumers>
 
 Density matters, because future sessions pay to read this. Explain how parts fit and point to the file for detail. Prefer tables for lists. Aim for under 400 lines, not counting the index.
 
-**Index rows:** `Resource` is a short lowercase name, usually the first path segment after any version prefix, or the consumer's domain. Write entries as `METHOD /path/{param}` with the full prefix, `CONSUME <topic>` or `RPC Service.Method`. Contracts and field meanings belong in detail files, which `azif:architecture-api` writes. `Details` is `none`, unless detail files already exist: then use `yes` for entries that have a heading there, and `pending` for entries missing from the index of the document being replaced, if there was one.
+**Index rows:** `Resource` is a short lowercase name, usually the first path segment after any version prefix, or the consumer's domain. Write entries as `METHOD /path/{param}` with the full prefix, `CONSUME <topic>` or `RPC Service.Method`. Contracts and field meanings belong in detail files, which `azif:architecture-api` writes. `Details` is `none`, unless detail files already exist: then use `yes` for entries that have a heading there, and `pending` for entries missing from the index of the document being replaced, if there was one. With `--api`, use `pending` for every entry of the requested resources.
 
 **`entry_pattern`:** the regex that finds route, route-prefix and consumer registrations in this repo, for example `router\.(get|post|put|patch|delete|use)\(|\.subscribe\(`. Updates use it to notice new and removed entries. Run it with `git grep -E` at `sha`, and account for every match in the index. List registrations it cannot see, such as dynamic ones, under `Unverified`.
 
-## Step 1 — Snapshot
+## Step 1 — Start or continue the draft
 
-Executable. Exports `sha` without touching the checkout, index or hooks:
+If Step 1 of `azif:architecture` printed a `draft` commit that still exists in the repo, continue it: use that commit as `sha` throughout this skill, read the draft, and finish the sections that still say `TODO`. If the commit is gone, start over.
+
+Otherwise create `<doc>.draft` now: the header, then every section heading of the format with the single line `TODO` under it.
+
+Then take a snapshot. Executable. Exports `sha` without touching the checkout, index or hooks:
 
 ```sh
 root='' sha=''
@@ -87,23 +92,35 @@ GIT_LFS_SKIP_SMUDGE=1 GIT_INDEX_FILE="$idx" git -C "$root" checkout-index -a --p
 rm -f "$idx"; echo "snap=$snap"; git -C "$root" ls-tree -r "$sha" | wc -l
 ```
 
-## Step 2 — Read the code
+## Step 2 — Read and write, section by section
 
-Work in the snapshot, from the outside in:
+Work in the snapshot. For each row, read what it needs, replace that section's `TODO` in the draft, then go on:
 
-1. README, CLAUDE.md, docs, manifests, and the directory tree. Treat docs as claims to check against code.
-2. Entry points, then routing and wiring, to find the components.
-3. The key flows, followed end to end through the real code.
-4. Models, migrations, configuration loading, outbound clients.
-5. Dockerfiles, CI, deployment manifests, infrastructure code.
-6. Tests, enough to learn how they run and which behavior they pin down.
+| Order | Read | Write |
+|---|---|---|
+| 1 | README, CLAUDE.md, manifests, directory tree, entry points, wiring | Components |
+| 2 | Route and consumer registrations, one resource at a time | `entry_pattern`, Interfaces, adding rows as you go |
+| 3 | Models, migrations | Data |
+| 4 | Configuration loading | Configuration |
+| 5 | The key flows, one at a time, through the real code | Key flows, adding each as you finish it |
+| 6 | Dockerfiles, CI, manifests, infrastructure code, logging and metrics setup | Deployment and runtime, Observability |
+| 7 | Test setup, and enough tests to see which behavior they pin down | Development, Conventions and pitfalls |
+| 8 | Outbound clients, and the draft itself | System context, the opening paragraph |
 
-Skip vendored, generated and lock files. In a large repo, read every component's entry and public surface, then go deep on the key flows.
+Treat docs as claims to check against code. Skip vendored, generated and lock files. In a large repo, read every component's entry and public surface, then go deep on the key flows. Add to `Unverified` as you go. Delete the headings of sections that do not apply.
 
 ## Step 3 — Look at the infrastructure, if it applies
 
-Collect what code cannot show: environments, scaling, real upstreams and downstreams, monitors. Where live state differs from the code, record both.
+Collect what code cannot show: environments, scaling, real upstreams and downstreams, monitors. Where live state differs from the code, record both. Add it to the draft after each source you query, then set `infra_checked`.
 
-## Step 4 — Write
+## Step 4 — Finish
 
-Write the document to `doc`, delete the snapshot directory, and return to `azif:architecture` Step 3.
+Executable. Publishes the draft when nothing is left to write:
+
+```sh
+doc='' snap=''
+if grep -nx 'TODO' "$doc.draft"; then echo "UNFINISHED: write the sections above"
+else mv "$doc.draft" "$doc" && rm -rf "$snap" && echo "published"; fi
+```
+
+If the draft's commit is older than the `sha` in Step 1 of `azif:architecture`, run that step again: it now gives `UPDATE`, which covers the difference. Otherwise return to its Step 3.

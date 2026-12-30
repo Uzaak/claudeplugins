@@ -17,6 +17,9 @@ For a question about who uses an endpoint or event, invoke `azif:architecture-ap
 - **Present state only:** every sentence is true at `sha` and reads as if the repo had always been this way. When something is gone, delete its text.
 - **Repo stays untouched:** beyond the fetch in Step 1, write only the document, its detail files and temporary files.
 - **Detail files:** once a repo has any, every run brings them up to date and writes details for each new endpoint or consumer, creating files as needed. In a repo without any, only `--api` starts them. In the index, `Details` is `yes`, `none`, or `pending` for a new entry still to be written.
+- **Save as you go:** write each finished section or entry to its file before reading for the next one, so running out of context loses at most one piece.
+- **Read small:** check the size of a file or output before opening it. Above about 400 lines, search first and read the ranges you need, or read it in parts.
+- **After compaction or an interruption:** the files on disk are the record of what is done, not the summary or memory. Run Step 1 again and continue from what it prints. Within one run, mark work for `--api` once: if that was done and `pending` is 0, only the final checks are left.
 - **Evidence:** state what you read in code, config or live infrastructure. List what you could not confirm under `Unverified`.
 - **Live infrastructure:** use only tools that are present and signed in, without logging in or switching account or context. First confirm that `aws sts get-caller-identity` or `kubectl config current-context` matches the environment the repo names. Make read-only calls, for this application's own resources.
 - **Secrets:** record names of variables and secrets, never values. Task definitions, function configurations, manifests and ConfigMaps can hold values, so select fields that print names only, for example `--query 'Configuration.Environment.Variables && keys(Configuration.Environment.Variables)'`.
@@ -65,12 +68,19 @@ elif [ "$(field repo)" != "$id" ]; then state=MISMATCH
 elif [ "$old" = "$sha" ]; then state=CURRENT
 elif [ -n "$old" ] && g cat-file -e "$old^{commit}" 2>/dev/null; then state=UPDATE
 else state=CREATE; fi
+draft=''
+if [ -f "$doc.draft" ] && grep -qxF "repo: $id" "$doc.draft"; then
+  draft=$(sed -n 's/^commit: //p' "$doc.draft" | head -1)
+  if [ "$state" = UPDATE ]; then state=CREATE; fi
+fi
+pending=$(grep -cE '\| *pending *\| *$' "$doc" 2>/dev/null)
 details="${doc%.md}"; behind=''
 if [ -d "$details" ] && [ -n "$sha" ]; then
   behind=$(find "$details" -name '*.md' | sort | while IFS= read -r f; do grep -qx "commit: $sha" "$f" || basename "$f" .md; done | tr '\n' ' ')
-  if [ "$state" = CURRENT ] && { [ -n "$behind" ] || grep -qE '\| *pending *\| *$' "$doc"; }; then state=UPDATE; fi
+  if [ "$state" = CURRENT ] && [ -n "$behind" ]; then state=UPDATE; fi
 fi
-printf '%s\n' "state=$state" "root=$root" "id=$id" "branch=$branch" "sha=$sha" "old=$old" "doc=$doc" "infra_checked=$(field infra_checked)" "details=$(find "$details" -name '*.md' 2>/dev/null | wc -l | tr -d ' ')" "details_behind=$behind"
+if [ "$state" = CURRENT ] && [ "${pending:-0}" -gt 0 ]; then state=UPDATE; fi
+printf '%s\n' "state=$state" "root=$root" "id=$id" "branch=$branch" "sha=$sha" "old=$old" "doc=$doc" "infra_checked=$(field infra_checked)" "details=$(find "$details" -name '*.md' 2>/dev/null | wc -l | tr -d ' ')" "details_behind=$behind" "pending=${pending:-0}" "draft=$draft"
 [ -z "$sha" ] || echo "unpushed=$(g rev-list --count "$sha..refs/heads/$branch" 2>/dev/null || echo 0)"
 ```
 
@@ -80,13 +90,13 @@ If it prints `was_local`, the repo has gained a remote. When `doc` does not exis
 
 | state | Action |
 |---|---|
-| `CREATE` | Invoke `azif:architecture-create` |
+| `CREATE` | Invoke `azif:architecture-create`. A `draft` value means an earlier run stopped, and the creator continues it |
 | `UPDATE` | Invoke `azif:architecture-update` |
 | `CURRENT` | With `--infra`, invoke `azif:architecture-update`. With neither `--infra` nor `--api`, report "up to date at `sha`" and stop: read nothing else |
 | `MISMATCH` | Another local repo owns this filename. Ask whether the repo moved (then set `repo:` to `id` and rerun) or is a different one |
 | `NOT_A_REPO`, `NO_COMMIT` | Report it, with the path or branch tried, and stop |
 
-Then, with the main document at `sha`, invoke `azif:architecture-api` if `--api` was given or `details` is above 0.
+Then, with the main document at `sha`, invoke `azif:architecture-api` if `--api` was given, `details` is above 0, or the index has `pending` entries.
 
 ## Step 3 — Check
 
@@ -106,4 +116,4 @@ Fix a bad header, every listed path that was meant as a repo path (image and pac
 
 ## Step 4 — Report
 
-In a few lines: the document's path, created or updated, branch and short commit, which sections changed, which detail entries changed, which resources have no details, whether infrastructure was checked, and what is unverified. Mention any `warning`, and `unpushed` when it is above 0, since those commits are not covered.
+In a few lines: the document's path, created or updated, branch and short commit, which sections changed, which detail entries changed, which resources have no details, whether infrastructure was checked, and what is unverified. Mention any `warning`, and `unpushed` when it is above 0, since those commits are not covered. If work is left, say that a plain `/architecture` continues it.

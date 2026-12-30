@@ -13,7 +13,7 @@ Bring the document from `old` to `sha` by reading what changed, not the whole re
 - The diff decides what is true. Commit messages only explain why: a change can be made and reverted within the range.
 - Edit the affected passages in place and leave the rest as it is.
 - For state `CURRENT`, go straight to Step 4. If `old` equals `sha` otherwise, only details are behind or pending: return to `azif:architecture`.
-- Change `commit:` last, so an interrupted run is simply repeated.
+- Change `commit:` last, so an interrupted run is simply repeated. Edits already made stay valid, because they describe `sha`.
 - Keep to the document's section set: System context, Components, Key flows, Interfaces, Data, Configuration, Deployment and runtime, Observability, Development, Conventions and pitfalls, Unverified. Add a missing one only when there is something to put in it.
 - Recheck live infrastructure only when the user passed `--infra`, or the diff touches deployment manifests, infrastructure code, or the external services the application uses.
 - Set `infra_checked` to today only if a live source answered and you covered Deployment and runtime, Observability and System context. Otherwise leave it.
@@ -29,6 +29,8 @@ git log --no-merges --format='%h %s' "$old..$sha" | head -100
 git diff --shortstat "$old" "$sha"
 echo "files: $(git diff --name-only "$old" "$sha" | wc -l) changed of $(git ls-tree -r --name-only "$sha" | wc -l)"
 git diff -M --name-status "$old" "$sha" | head -300
+echo "changed lines per directory:"
+git diff --numstat "$old" "$sha" | awk '{n=$(3); sub(/\/[^\/]*$/,"/",n); s[n]+=$(1)+$(2)} END{for(k in s) print s[k], k}' | sort -rn | head -40
 pattern=$(sed -n 's/^entry_pattern: //p' "$doc" | head -1)
 if [ -n "$pattern" ]; then
   t=$(mktemp -d)
@@ -40,16 +42,17 @@ fi
 
 If more than half the files changed, or the main structure was replaced, invoke `azif:architecture-create` instead: a rebuild is cheaper and more accurate.
 
-## Step 2 — Read the diff
+## Step 2 — Read the diff in parts
 
-Command example, run in `root` with `old` and `sha` filled in. Add the repo's own generated and vendored paths to the exclusions:
+Command example, run in `root` with `old` and `sha` filled in. Replace `.` with the directories of one part. Add the repo's own generated and vendored paths to the exclusions:
 
 ```sh
 git diff -M "$old" "$sha" -- . ':(exclude,glob)**/*.lock' ':(exclude,glob)**/package-lock.json' ':(exclude,glob)**/pnpm-lock.yaml' ':(exclude,glob)**/go.sum' ':(exclude,glob)**/vendor/**' ':(exclude,glob)**/*.min.*' ':(exclude,glob)**/*.snap'
 ```
 
-- Up to about 3,000 lines: read all of it.
-- Above that: read by directory, starting with entry points, interfaces, models, configuration and deployment. Use `--stat` for tests and repetitive edits.
+- Up to about 800 changed lines: read it all at once.
+- Above that: read it in parts of up to 800 lines, grouped by directory from the counts in Step 1. Start with entry points, interfaces, models, configuration and deployment. Do Step 3 for each part before reading the next.
+- Use `--stat` for tests and repetitive edits.
 - A diff shows that code changed, not that it runs. Before documenting new behavior, use `git grep` at `sha` to confirm something reaches it: a caller, a route, a build step.
 - When a hunk is unclear alone, read the file with `git show "$sha:<path>"`, or search with `git grep <text> "$sha"`.
 

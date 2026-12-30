@@ -18,7 +18,8 @@ Keep one detail file per API resource: contracts, field meanings and flows for e
 - Where a schema exists (OpenAPI, protobuf, typed models), point to it with `schema:` and record only what it does not say: meaning, units, who sets the field, hidden rules.
 - End a field's meaning with `?` when only its name suggests it. Confirm the others in code.
 - Write names other repos would search for in one form: `METHOD /path/{param}`, `CONSUME <topic>`, `RPC Service.Method`, `calls: <repo or service> <entry>`, `emits: <topic>`.
-- Set `commit:` in a file last, once all its entries are true at `sha`.
+- Work on one entry at a time: read its code, write it to its file, set its index row to `yes`, then open the next.
+- A file's `commit:` says that every entry in it is true at that commit. Move it to `sha` only once that holds, leaving out entries that are `pending` in the index.
 
 ## File format
 
@@ -60,13 +61,16 @@ schema: openapi.yaml#/components/schemas/CreateOrder
 
 `uses` names entries of `_shared.md`, which have the same `## <name>` and `sources:` lines.
 
-## Step 1 — Choose the work
+## Step 1 — Mark the work
 
-- **`--api <resource>` or `all`:** write or fully re-check every entry of those resources, reading the code at `sha`. If the name matches no resource in the index, list the resources and ask.
-- **Entries marked `pending` in the index:** write each one from the code at `sha`, in its resource's file. Create the file if there is none. Leave the resource's `none` entries alone.
-- **Existing detail files that are behind:** refresh them with Step 2.
+Only with `--api <resource>` or `all`, before reading any code, set these rows of the requested resources to `pending` in the index:
 
-## Step 2 — Find stale entries
+- every `none` row;
+- every `yes` row, unless Step 1 of `azif:architecture` printed `pending` above 0. That means an earlier run stopped halfway, and its `yes` rows are done.
+
+If the name matches no resource in the index, list the resources and ask.
+
+## Step 2 — Refresh files that are behind
 
 Executable. Compares each file from its own commit:
 
@@ -90,14 +94,17 @@ sort -u "$t/all" | grep -vxFf "$t/claimed" | grep -vE '\.(md|lock|snap)$|(^|/)(v
 rm -rf "$t"
 ```
 
+Handle the output in this order, one file at a time, setting each file's `commit:` as soon as it is finished:
+
+- **`unclaimed`, before anything else:** find what depends on each one (`git grep` its changed functions at `sha`). Add it to the `sources` of every affected entry in every file, or rule it out. Then run the script again, which lists those entries as `touched`. A dependency upgrade or a global configuration change belongs here too.
 - **`touched`:** read the diff of that source from the file's `old`, and correct the entry. When a `_shared.md` entry changes, check each entry that `uses` it.
-- **`unclaimed`:** settle every one. Find what depends on it (`git grep` its changed functions at `sha`), then correct the affected entries and add the file to their `sources`, or rule it out. A dependency upgrade or a global configuration change belongs here too.
-- **`RECHECK ALL`:** re-check the whole file against the code.
+- **`RECHECK ALL`:** set the index rows of all its entries to `pending` and its `commit:` to `sha`. Step 3 re-checks them.
+- **Entries `pending` in the index:** skip them here, since Step 3 covers them.
 - **Index changes:** delete entries that left the index. Delete a file that has no entries left.
 
-## Step 3 — Stamp
+## Step 3 — Write the pending entries
 
-Set `commit:` in every file handled, including those with nothing to correct. Set the index's `Details` column to `yes` for every entry that has a heading, and `none` for the rest.
+Go through the `pending` rows of the index, one resource at a time. For each entry, read the code it needs at `sha`, write or correct the entry, and set its row to `yes`. Create the resource's file with `commit:` at `sha` if there is none. Leave `none` rows alone.
 
 ## Step 4 — Check
 

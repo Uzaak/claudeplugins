@@ -1,7 +1,7 @@
 {
   "name": "azif",
   "description": "Personal knowledge kept in ~/.data — living architecture documents, one per repo, and a to-do list",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "author": {
     "name": "Tiago Furlanetto"
   }
