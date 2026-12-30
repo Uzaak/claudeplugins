@@ -39,7 +39,7 @@ xcrun simctl list devices available | grep -E "iPhone|iPad" | grep -v unavailabl
 ## Step 2 — Kill any stale flutter process
 
 ```bash
-PID=$(ps aux | grep 'flutter_tools.snapshot run' | grep -v grep | awk '{print $2}' | head -1)
+PID=$(ps aux | grep 'flutter_tools.snapshot run' | grep -v grep | awk '{print $(2)}' | head -1)
 [ -n "$PID" ] && kill "$PID" && sleep 2
 ```
 
@@ -70,7 +70,7 @@ Cold start: 20–60 s first build, 3–10 s on subsequent runs.
 After editing source files, signal the running flutter process:
 
 ```bash
-PID=$(ps aux | grep 'flutter_tools.snapshot run' | grep -v grep | awk '{print $2}' | head -1)
+PID=$(ps aux | grep 'flutter_tools.snapshot run' | grep -v grep | awk '{print $(2)}' | head -1)
 
 # Hot reload — preserves app state (for UI tweaks)
 kill -SIGUSR1 "$PID"
